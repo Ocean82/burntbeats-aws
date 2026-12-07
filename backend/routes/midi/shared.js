@@ -331,9 +331,14 @@ export function withMidiServiceAuthHeader(headers) {
  * @param {unknown} e
  * @param {import("express").Response} res
  * @param {string} logPrefix
- * @param {{ usageReserved: boolean; usageUserId: string | null; usageCost: number }} usage
+ * @param {{ usageReserved: boolean; usageUserId: string | null; usageCost: number }} [usage]
  */
-export async function handleMidiProxyError(e, res, logPrefix, usage) {
+export async function handleMidiProxyError(
+  e,
+  res,
+  logPrefix,
+  usage = { usageReserved: false, usageUserId: null, usageCost: 0 },
+) {
   if (usage.usageReserved && usage.usageUserId && usage.usageCost > 0) {
     try {
       await refundUsageTokens(usage.usageUserId, usage.usageCost);
