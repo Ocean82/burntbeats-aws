@@ -90,6 +90,21 @@ function headersFingerprint(headers?: Record<string, string>): string {
   return sorted.map(([k, v]) => `${k}:${v}`).join(";");
 }
 
+function authHeadersFingerprint(headers?: Record<string, string>): string {
+  if (!headers || Object.keys(headers).length === 0) return "auth:none";
+  const sorted = Object.entries(headers).sort(([a], [b]) => a.localeCompare(b));
+  return sorted.map(([k, v]) => `${k.toLowerCase()}:${fingerprintValue(v)}`).join(";");
+}
+
+function fingerprintValue(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
 /** Get the API base URL (empty string for same-origin). */
 function getBaseUrl(): string {
   return import.meta.env.VITE_API_BASE_URL || "";
@@ -222,27 +237,32 @@ async function apiRequest<T>(
   body?: unknown,
   options: ApiRequestOptions = {},
 ): Promise<ApiResponse<T>> {
-  const hFingerprint = headersFingerprint(options.headers);
-  const cacheKey = options.cacheKey ? `${method}:${options.cacheKey}:${hFingerprint}` : undefined;
   const cacheTtl = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
-
-  if (cacheKey) {
-    const cached = getCacheEntry<T>(cacheKey);
-    if (cached) return cached;
-  }
-
-  const url = `${getBaseUrl()}${path}`;
-  const timeout = options.timeout ?? DEFAULT_TIMEOUT;
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
-
-  const signal = options.signal
-    ? combineSignals(options.signal, controller.signal)
-    : controller.signal;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
   try {
     const auth = await authHeaders();
+    const hFingerprint = headersFingerprint(options.headers);
+    const authFingerprint = authHeadersFingerprint(auth);
+    const cacheKey = options.cacheKey
+      ? `${method}:${options.cacheKey}:${authFingerprint}:${hFingerprint}`
+      : undefined;
+
+    if (cacheKey) {
+      const cached = getCacheEntry<T>(cacheKey);
+      if (cached) return cached;
+    }
+
+    const url = `${getBaseUrl()}${path}`;
+    const timeout = options.timeout ?? DEFAULT_TIMEOUT;
+
+    const controller = new AbortController();
+    timeoutId = setTimeout(() => controller.abort(), timeout);
+
+    const signal = options.signal
+      ? combineSignals(options.signal, controller.signal)
+      : controller.signal;
+
     const headers: Record<string, string> = {
       ...auth,
       ...traceHeaders(),
@@ -289,7 +309,7 @@ async function apiRequest<T>(
       err instanceof Error ? err.message : "Network error";
     return { data: null, error: message, status: 0 };
   } finally {
-    clearTimeout(timeoutId);
+    if (timeoutId) clearTimeout(timeoutId);
   }
 }
 
