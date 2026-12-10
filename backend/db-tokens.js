@@ -297,11 +297,11 @@ export async function reserveDbTokens(clerkUserId, cost, meta = {}) {
  * @param {string} clerkUserId
  * @param {number} amount
  * @param {{ jobId?: string, note?: string }} [meta]
- * @returns {Promise<{ success: boolean, balanceAfter?: number }>}
+ * @returns {Promise<{ success: boolean, balanceAfter?: number, error?: string }>}
  */
 export async function refundDbTokens(clerkUserId, amount, meta = {}) {
   const pool = getPool();
-  if (!pool) return { success: false };
+  if (!pool) return { success: false, error: "DB not available" };
   if (!Number.isFinite(amount) || amount <= 0) return { success: true };
 
   const client = await pool.connect();
@@ -346,7 +346,11 @@ export async function refundDbTokens(clerkUserId, amount, meta = {}) {
       "[db-tokens] refundDbTokens failed:",
       err instanceof Error ? err.message : err,
     );
-    return { success: false };
+    return {
+      success: false,
+      error:
+        "Database error during token refund. Please contact support if this persists.",
+    };
   } finally {
     client.release();
   }
