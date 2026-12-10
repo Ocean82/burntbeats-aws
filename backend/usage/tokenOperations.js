@@ -99,7 +99,14 @@ export async function refundUsageTokens(userId, amount, meta = {}) {
   // Primary: DB refund
   if (isDbTokensAvailable()) {
     const result = await refundDbTokens(userId, amount, { jobId: meta.jobId, note: "job refund" });
-    if (result.success && result.balanceAfter != null) {
+    if (!result.success) {
+      const err = /** @type {Error & { status?: number }} */ (
+        new Error(result.error || "Token refund failed")
+      );
+      err.status = 500;
+      throw err;
+    }
+    if (result.balanceAfter != null) {
       await tryUpdateClerkCache(userId, result.balanceAfter);
     }
     return;
